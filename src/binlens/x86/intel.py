@@ -13,8 +13,10 @@ from binlens.x86.instruction import (
 
 _PTR = {8: "byte", 16: "word", 32: "dword", 64: "qword"}
 
-# Listing columns, matching the layout in PLAN.md.
-_BYTES_WIDTH = 17  # six bytes of hex
+# Listing columns. Up to 8 bytes fit on an instruction's line; longer instructions continue
+# on extra lines underneath, as objdump does, so the mnemonic column always lines up.
+_BYTES_PER_LINE = 8
+_BYTES_WIDTH = 3 * _BYTES_PER_LINE - 1
 _MNEMONIC_WIDTH = 5
 
 
@@ -67,13 +69,14 @@ def format_instruction(insn: Instruction) -> str:
 
 
 def format_listing_line(insn: Instruction) -> str:
-    """``0x140001000  48 8b 44 24 08     mov   rax, qword ptr [rsp+0x8]``
+    """``0x140001000  48 8b 44 24 08           mov   rax, qword ptr [rsp+0x8]``
 
-    RIP-relative operands get their resolved address as a trailing comment.
+    RIP-relative operands get their resolved address as a trailing comment. Instructions
+    longer than 8 bytes take more than one line: the rest of their bytes follow underneath.
     """
     head = " ".join((*insn.prefixes, insn.mnemonic))
     text = f"{head:<{_MNEMONIC_WIDTH}} {_operands(insn)}"
-    line = _columns(insn.address, insn.raw.hex(" "), text.rstrip())
+    line = _columns(insn.address, insn.raw[:_BYTES_PER_LINE].hex(" "), text.rstrip())
     targets = [
         target
         for op in insn.operands
@@ -81,7 +84,11 @@ def format_listing_line(insn: Instruction) -> str:
     ]
     if targets:
         line += "  ; " + ", ".join(f"{target:#x}" for target in targets)
-    return line
+    lines = [line]
+    for start in range(_BYTES_PER_LINE, insn.length, _BYTES_PER_LINE):
+        chunk = insn.raw[start : start + _BYTES_PER_LINE]
+        lines.append(f"{insn.address + start:#010x}  {chunk.hex(' ')}")
+    return "\n".join(lines)
 
 
 def format_bad_line(address: int, byte: int, reason: str) -> str:

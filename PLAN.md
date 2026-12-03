@@ -23,7 +23,6 @@ Example output:
 
 - Assembly is the level analysts actually work at. A decompiler is a convenience on top of it, and an unreliable one on obfuscated code.
 - It's static: it reads the file's bytes and never executes the binary.
-- Pairs with dgalens: same habits (a hand-written core, measured evaluation, honest limits), applied to binaries instead of domains.
 
 ## Milestones
 
@@ -78,13 +77,13 @@ The loader alone already yields useful signals: imported APIs, section entropy (
 
 Rules that run over the disassembly and report what the code can do, with an address for each finding.
 
-| Capability                    | Pattern                                                                                |
-| ----------------------------- | -------------------------------------------------------------------------------------- |
-| Anti-debugging                | `rdtsc` timing pairs, `cpuid`, reads of the debugger flag through `gs:[0x60]`          |
-| Encoded data                  | XOR-decoding loops (load, `xor` with key, store, advance pointer, loop)                |
-| Resolving APIs by name hash   | a loop of `rol`/`ror` + `xor`/`add` over a string, then a compare with a constant      |
-| Direct system calls           | `syscall` instructions in ordinary application code                                    |
-| Likely packed                 | high-entropy sections combined with very few imports                                   |
+| Capability                  | Pattern                                                                           |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| Anti-debugging              | `rdtsc` timing pairs, `cpuid`, reads of the debugger flag through `gs:[0x60]`     |
+| Encoded data                | XOR-decoding loops (load, `xor` with key, store, advance pointer, loop)           |
+| Resolving APIs by name hash | a loop of `rol`/`ror` + `xor`/`add` over a string, then a compare with a constant |
+| Direct system calls         | `syscall` instructions in ordinary application code                               |
+| Likely packed               | high-entropy sections combined with very few imports                              |
 
 Prior art: Mandiant's open-source capa does this at full scale. Say so in the README. A small version on a decoder you wrote yourself is the point, not novelty.
 
