@@ -6,14 +6,17 @@ from hypothesis import strategies as st
 from binlens.x86 import DecodeError, TruncatedInstruction, decode, format_instruction
 from binlens.x86.decoder import MAX_LENGTH
 from binlens.x86.intel import format_listing_line
-from binlens.x86.opcodes import GROUPS, ONE_BYTE
+from binlens.x86.opcodes import GROUPS, ONE_BYTE, TWO_BYTE
 
 PREFIXES = [0x66, 0x67, 0xF0, 0xF2, 0xF3, 0x26, 0x2E, 0x36, 0x3E, 0x64, 0x65, *range(0x40, 0x50)]
-OPCODES = sorted({*ONE_BYTE, *GROUPS})
+# Every opcode in the tables, as the bytes that select it (two-byte ones start with 0f).
+OPCODES = sorted(
+    [bytes([op]) for op in {*ONE_BYTE, *GROUPS}] + [bytes([0x0F, op]) for op in TWO_BYTE]
+)
 
 # Random bytes rarely land on a supported opcode, so also generate prefix + known opcode + tail.
 instruction_like = st.builds(
-    lambda prefixes, opcode, tail: bytes(prefixes) + bytes([opcode]) + tail,
+    lambda prefixes, opcode, tail: bytes(prefixes) + opcode + tail,
     st.lists(st.sampled_from(PREFIXES), max_size=5),
     st.sampled_from(OPCODES),
     st.binary(max_size=MAX_LENGTH),
