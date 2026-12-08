@@ -30,7 +30,8 @@ def _section_summary(image: PEImage, section: Section) -> str:
         if len(data) < MIN_RELIABLE_SIZE:
             entropy += " (too small to judge)"
     start = image.image_base + section.virtual_address
-    return f"{section.name:<8}  {start:#x}  {len(data):#8x} bytes  {section.permissions}  {entropy}"
+    size = f"{len(data):#8x} bytes"
+    return f"{section.name:<8}  {start:#x}  {size}  {section.permissions}  {entropy}"
 
 
 def _int(text: str) -> int:
@@ -47,7 +48,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     hex_cmd = commands.add_parser("hex", help="disassemble bytes written as hex")
     hex_cmd.add_argument("hex", nargs="+", metavar="HEX", help='e.g. "48 8b 44 24 08 c3"')
 
-    raw_cmd = commands.add_parser("raw", help="disassemble a file as raw code bytes (no PE parsing)")
+    raw_cmd = commands.add_parser(
+        "raw", help="disassemble a file as raw code bytes (no PE parsing)"
+    )
     raw_cmd.add_argument("path", type=Path)
     raw_cmd.add_argument("--offset", type=_int, default=0, help="file offset to start at")
 

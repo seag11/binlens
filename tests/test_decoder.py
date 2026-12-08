@@ -186,7 +186,9 @@ CASES = [
 # All 16 conditional jumps, short (70+cc rel8) and near (0f 80+cc rel32), displacement 0.
 _CONDITIONS = "o no b ae e ne be a s ns p np l ge le g".split()
 CASES += [(f"{0x70 + cc:02x} 00", f"j{name} 0x2") for cc, name in enumerate(_CONDITIONS)]
-CASES += [(f"0f {0x80 + cc:02x} 00 00 00 00", f"j{name} 0x6") for cc, name in enumerate(_CONDITIONS)]
+CASES += [
+    (f"0f {0x80 + cc:02x} 00 00 00 00", f"j{name} 0x6") for cc, name in enumerate(_CONDITIONS)
+]
 
 
 @pytest.mark.parametrize(("hex_bytes", "text"), CASES, ids=[text for _, text in CASES])

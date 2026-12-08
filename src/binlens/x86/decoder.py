@@ -105,7 +105,6 @@ def decode(data: Bytes, offset: int = 0, address: int = 0) -> Instruction:
     opcode = byte
 
     modrm: int | None = None
-    group = GROUPS.get(opcode)
     if opcode == 0x0F:
         # Two-byte opcode. From here on `opcode` is the second byte, which is the one that
         # can carry a register number.
@@ -116,7 +115,7 @@ def decode(data: Bytes, offset: int = 0, address: int = 0) -> Instruction:
         spec = found
         if spec.has_modrm:
             modrm = reader.u8()
-    elif group is not None:
+    elif (group := GROUPS.get(opcode)) is not None:  # ModRM.reg completes the opcode
         modrm = reader.u8()
         reg_field = (modrm >> 3) & 7
         spec = group.get(reg_field)

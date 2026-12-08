@@ -70,7 +70,10 @@ ONE_BYTE: dict[int, OpSpec] = {
 TWO_BYTE: dict[int, OpSpec] = {}
 
 # Condition codes in encoding order, as used by jcc (and later setcc and cmovcc).
-CONDITIONS = ("o", "no", "b", "ae", "e", "ne", "be", "a", "s", "ns", "p", "np", "l", "ge", "le", "g")
+CONDITIONS = (
+    "o", "no", "b", "ae", "e", "ne", "be", "a",  # 0-7
+    "s", "ns", "p", "np", "l", "ge", "le", "g",  # 8-f
+)
 
 for _cc, _condition in enumerate(CONDITIONS):
     ONE_BYTE[0x70 + _cc] = OpSpec(
