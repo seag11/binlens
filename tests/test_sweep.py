@@ -6,11 +6,11 @@ from binlens.x86 import Instruction, UnsupportedInstruction, format_instruction
 
 
 def test_yields_instructions_and_bad_bytes_in_order() -> None:
-    items = list(linear_sweep(bytes.fromhex("90 48 83 c4 28 c3"), address=0x1000))
+    items = list(linear_sweep(bytes.fromhex("f4 48 83 c4 28 c3"), address=0x1000))
 
     bad, add, ret = items
     assert isinstance(bad, BadByte)
-    assert (bad.address, bad.byte) == (0x1000, 0x90)
+    assert (bad.address, bad.byte) == (0x1000, 0xF4)
     assert isinstance(bad.error, UnsupportedInstruction)
 
     assert isinstance(add, Instruction) and isinstance(ret, Instruction)

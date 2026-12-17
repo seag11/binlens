@@ -174,6 +174,38 @@ CASES = [
     ("ff 15 10 00 00 00", "call qword ptr [rip+0x10]"),  # how compiled code calls imports
     ("ff 25 10 00 00 00", "jmp qword ptr [rip+0x10]"),
     ("ff 24 c5 00 10 00 00", "jmp qword ptr [rax*8+0x1000]"),  # a jump table
+    # --- test: an and that only sets flags ---
+    ("85 c0", "test eax, eax"),
+    ("48 85 c0", "test rax, rax"),
+    ("84 c0", "test al, al"),
+    ("85 4d f8", "test dword ptr [rbp-0x8], ecx"),
+    ("a8 01", "test al, 0x1"),
+    ("a9 00 01 00 00", "test eax, 0x100"),
+    ("48 a9 ff ff ff ff", "test rax, 0xffffffffffffffff"),
+    ("f6 c1 01", "test cl, 0x1"),
+    ("f6 45 f8 80", "test byte ptr [rbp-0x8], 0x80"),
+    ("f7 c1 00 00 00 80", "test ecx, 0x80000000"),
+    ("48 f7 c1 ff 00 00 00", "test rcx, 0xff"),
+    ("66 f7 c1 34 12", "test cx, 0x1234"),
+    # --- nop and int3: what compilers pad with ---
+    ("90", "nop"),
+    ("66 90", "nop"),
+    ("48 90", "nop"),  # REX.W alone is still a nop; only REX.B changes it
+    ("0f 1f 00", "nop dword ptr [rax]"),
+    ("0f 1f 40 00", "nop dword ptr [rax]"),
+    ("0f 1f 44 00 00", "nop dword ptr [rax+rax]"),
+    ("66 0f 1f 44 00 00", "nop word ptr [rax+rax]"),
+    ("0f 1f 80 00 00 00 00", "nop dword ptr [rax]"),
+    ("0f 1f 84 00 00 00 00 00", "nop dword ptr [rax+rax]"),
+    # The 10-byte form GCC and clang use. The cs override is part of the padding; binlens
+    # only shows fs and gs overrides, so it doesn't appear.
+    ("66 2e 0f 1f 84 00 00 00 00 00", "nop word ptr [rax+rax]"),
+    ("cc", "int3"),
+    # --- cwd / cdq / cqo: one opcode, named by operand size ---
+    ("66 99", "cwd"),
+    ("99", "cdq"),
+    ("48 99", "cqo"),
+    ("66 48 99", "cqo"),  # REX.W beats 66
     # --- ret ---
     ("c3", "ret"),
     ("c2 08 00", "ret 0x8"),
@@ -312,6 +344,9 @@ def test_offset_outside_buffer() -> None:
         "e8 00 00 00",
         "eb",
         "0f 84 00 00",
+        "0f 1f",  # long nop without its ModRM
+        "0f 1f 44 00",  # ...or its disp8
+        "f6 c1",  # test without its imm8
         "c7 05 10 00 00 00 01",  # disp32 present, imm32 incomplete
     ],
 )
@@ -336,6 +371,9 @@ def test_truncated(hex_bytes: str) -> None:
         "f0 50",  # push is not lockable
         "f0 ff 30",
         "f0 e8 00 00 00 00",
+        "f0 85 00",  # test only reads its operands
+        "f0 90",
+        "f0 cc",
     ],
 )
 def test_invalid(hex_bytes: str) -> None:
@@ -346,7 +384,13 @@ def test_invalid(hex_bytes: str) -> None:
 @pytest.mark.parametrize(
     "hex_bytes",
     [
-        "90",  # nop: not in the table yet
+        "f4",  # hlt: not in the table
+        "41 90",  # xchg r8, rax: 90 is only a nop without REX.B
+        "f3 90",  # pause
+        "0f 1f c8",  # 0f 1f /1: only /0 is the documented nop
+        "0f 18 00",  # prefetchnta
+        "f7 d8",  # neg (f7 /3): only /0 (test) of that group so far
+        "98",  # cdqe: not in the table yet
         "0f 0b",  # ud2: not in the two-byte table yet
         "0f 38 00 c0",  # three-byte opcode map (SSSE3 pshufb): out of scope
         "66 e8 00 00",  # 16-bit call: Intel and AMD disagree

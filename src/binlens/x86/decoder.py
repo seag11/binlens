@@ -21,7 +21,7 @@ from binlens.x86.instruction import (
     RegisterOperand,
     RelativeOperand,
 )
-from binlens.x86.opcodes import GROUPS, ONE_BYTE, TWO_BYTE, OpSpec
+from binlens.x86.opcodes import GROUPS, ONE_BYTE, TWO_BYTE, TWO_BYTE_GROUPS, OpSpec
 from binlens.x86.registers import EIP, GPR8, RIP, Register, gpr
 
 MAX_LENGTH = 15
@@ -104,27 +104,26 @@ def decode(data: Bytes, offset: int = 0, address: int = 0) -> Instruction:
         rex = None
     opcode = byte
 
-    modrm: int | None = None
-    if opcode == 0x0F:
-        # Two-byte opcode. From here on `opcode` is the second byte, which is the one that
-        # can carry a register number.
+    # A 0f escape selects the two-byte tables. From here on `opcode` is the last opcode byte,
+    # which is the one that can carry a register number.
+    two_byte = opcode == 0x0F
+    if two_byte:
         opcode = reader.u8()
-        found = TWO_BYTE.get(opcode)
-        if found is None:
-            raise UnsupportedInstruction(f"opcode 0f {opcode:02x}", offset)
-        spec = found
-        if spec.has_modrm:
-            modrm = reader.u8()
-    elif (group := GROUPS.get(opcode)) is not None:  # ModRM.reg completes the opcode
+        groups, table, name = TWO_BYTE_GROUPS, TWO_BYTE, f"0f {opcode:02x}"
+    else:
+        groups, table, name = GROUPS, ONE_BYTE, f"{opcode:02x}"
+
+    modrm: int | None = None
+    if (group := groups.get(opcode)) is not None:  # ModRM.reg completes the opcode
         modrm = reader.u8()
         reg_field = (modrm >> 3) & 7
         spec = group.get(reg_field)
         if spec is None:
-            raise UnsupportedInstruction(f"opcode {opcode:02x} /{reg_field}", offset)
+            raise UnsupportedInstruction(f"opcode {name} /{reg_field}", offset)
     else:
-        found = ONE_BYTE.get(opcode)
+        found = table.get(opcode)
         if found is None:
-            raise UnsupportedInstruction(f"opcode {opcode:02x}", offset)
+            raise UnsupportedInstruction(f"opcode {name}", offset)
         spec = found
         if spec.has_modrm:
             modrm = reader.u8()
@@ -136,6 +135,8 @@ def decode(data: Bytes, offset: int = 0, address: int = 0) -> Instruction:
 
     rex_bits = rex or 0
     has_rex = rex is not None
+    if not two_byte and opcode == 0x90 and rex_bits & _REX_B:
+        raise UnsupportedInstruction("90 with REX.B (xchg r8, rax)", offset)
     if rex_bits & _REX_W:
         opsize = 64  # REX.W takes priority over 66
     elif opsize_override:
@@ -171,7 +172,9 @@ def decode(data: Bytes, offset: int = 0, address: int = 0) -> Instruction:
         if not isinstance(operands[0], MemoryOperand):
             raise InvalidInstruction(f"LOCK {spec.mnemonic} without a memory destination", offset)
 
-    mnemonic = spec.mnemonic64 if spec.mnemonic64 and opsize == 64 else spec.mnemonic
+    mnemonic = spec.mnemonic
+    if spec.sized_mnemonics:
+        mnemonic = spec.sized_mnemonics[{16: 0, 32: 1, 64: 2}[opsize]]
     prefixes = ("lock",) if lock else ("rep",) if rep == 0xF3 else ()
     return Instruction(
         address=address,

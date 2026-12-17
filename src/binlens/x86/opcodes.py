@@ -29,7 +29,8 @@ class OpSpec:
     allow_rep: bool = False  # an F3 prefix is accepted and printed as "rep"
     # 66 on near branches behaves differently on Intel and AMD, so reject it rather than guess.
     allow_opsize_override: bool = True
-    mnemonic64: str | None = None  # replaces the mnemonic at 64-bit operand size
+    # Names at 16-, 32- and 64-bit operand size, for instructions whose name changes with it.
+    sized_mnemonics: tuple[str, str, str] | None = None
     # Operand size is 64 bits without REX.W (stack operations); 66 still makes it 16.
     default64: bool = False
 
@@ -48,6 +49,8 @@ GROUPS: dict[int, dict[int, OpSpec]] = {
         4: OpSpec("jmp", ("Ev",), default64=True, allow_opsize_override=False),
         6: OpSpec("push", ("Ev",), default64=True),
     },
+    0xF6: {0: OpSpec("test", ("Eb", "Ib"))},
+    0xF7: {0: OpSpec("test", ("Ev", "Iz"))},
 }
 
 ONE_BYTE: dict[int, OpSpec] = {
@@ -57,7 +60,17 @@ ONE_BYTE: dict[int, OpSpec] = {
     0x89: OpSpec("mov", ("Ev", "Gv")),
     0x8A: OpSpec("mov", ("Gb", "Eb")),
     0x8B: OpSpec("mov", ("Gv", "Ev")),
+    0x84: OpSpec("test", ("Eb", "Gb")),
+    0x85: OpSpec("test", ("Ev", "Gv")),
     0x8D: OpSpec("lea", ("Gv", "M")),
+    # Strictly xchg eax, eax. The decoder rejects it with REX.B, which makes it a real
+    # exchange (xchg r8, rax); F3 90 is pause, rejected as F3 is not allowed here.
+    0x90: OpSpec("nop"),
+    # Sign-extend rAX into rDX, before a signed divide.
+    0x99: OpSpec("cdq", sized_mnemonics=("cwd", "cdq", "cqo")),
+    0xA8: OpSpec("test", ("AL", "Ib")),
+    0xA9: OpSpec("test", ("rAX", "Iz")),
+    0xCC: OpSpec("int3"),  # breakpoint; also the usual padding between functions on Windows
     # "rep ret" (F3 C3) is a common padding idiom in compiler output.
     0xC2: OpSpec("ret", ("Iw",), allow_rep=True, allow_opsize_override=False),
     0xC3: OpSpec("ret", (), allow_rep=True, allow_opsize_override=False),
@@ -68,6 +81,12 @@ ONE_BYTE: dict[int, OpSpec] = {
 
 # Opcodes after a 0f escape byte.
 TWO_BYTE: dict[int, OpSpec] = {}
+
+TWO_BYTE_GROUPS: dict[int, dict[int, OpSpec]] = {
+    # The multi-byte nop compilers pad with, e.g. 0f 1f 44 00 00. Its operand is never
+    # accessed; it only sets the length.
+    0x1F: {0: OpSpec("nop", ("Ev",))},
+}
 
 # Condition codes in encoding order, as used by jcc (and later setcc and cmovcc).
 CONDITIONS = (
@@ -109,5 +128,7 @@ for _reg in range(8):
     ONE_BYTE[0x58 + _reg] = OpSpec("pop", ("Zv",), default64=True)
     ONE_BYTE[0xB0 + _reg] = OpSpec("mov", ("Zb", "Ib"))
     # With REX.W this takes a full 64-bit immediate; Capstone and objdump call that form movabs.
-    ONE_BYTE[0xB8 + _reg] = OpSpec("mov", ("Zv", "Iv"), mnemonic64="movabs")
+    ONE_BYTE[0xB8 + _reg] = OpSpec(
+        "mov", ("Zv", "Iv"), sized_mnemonics=("mov", "mov", "movabs")
+    )
 del _reg

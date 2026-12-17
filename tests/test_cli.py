@@ -45,9 +45,9 @@ def test_maximum_length_instruction_takes_two_lines(capsys: pytest.CaptureFixtur
 
 
 def test_bad_bytes_are_skipped_one_at_a_time(capsys: pytest.CaptureFixture[str]) -> None:
-    lines = run(capsys, "hex", "90 c3")
+    lines = run(capsys, "hex", "f4 c3")
     assert lines == [
-        "0x00000000  90                       (bad)  ; opcode 90",
+        "0x00000000  f4                       (bad)  ; opcode f4",
         "0x00000001  c3                       ret",
     ]
 
