@@ -26,8 +26,10 @@ from binlens.x86.registers import EIP, GPR8, RIP, Register, gpr
 
 MAX_LENGTH = 15
 
-# In 64-bit mode CS/DS/ES/SS overrides have no effect; only FS and GS change the address.
-_SEGMENT_PREFIXES = {0x26: None, 0x2E: None, 0x36: None, 0x3E: None, 0x64: "fs", 0x65: "gs"}
+# In 64-bit mode only FS and GS are real segment overrides. The other four are null prefixes
+# (AMD64 manual vol. 3, 1.2.4): they change nothing, and don't cancel an FS or GS before them.
+_SEGMENT_PREFIXES = {0x64: "fs", 0x65: "gs"}
+_NULL_PREFIXES = {0x26, 0x2E, 0x36, 0x3E}  # ES, CS, SS, DS
 
 _REX_W, _REX_R, _REX_X, _REX_B = 8, 4, 2, 1
 
@@ -99,7 +101,7 @@ def decode(data: Bytes, offset: int = 0, address: int = 0) -> Instruction:
             rep = byte
         elif byte in _SEGMENT_PREFIXES:
             segment = _SEGMENT_PREFIXES[byte]
-        else:
+        elif byte not in _NULL_PREFIXES:
             break
         rex = None
     opcode = byte

@@ -56,6 +56,9 @@ CASES = [
     ("65 48 8b 04 25 60 00 00 00", "mov rax, qword ptr gs:[0x60]"),  # PEB pointer on x64 Windows
     ("64 8b 00", "mov eax, dword ptr fs:[rax]"),
     ("3e 8b 00", "mov eax, dword ptr [rax]"),  # DS override does nothing in 64-bit mode
+    ("64 65 8b 00", "mov eax, dword ptr gs:[rax]"),  # of fs and gs, the last one wins
+    ("65 64 8b 00", "mov eax, dword ptr fs:[rax]"),
+    ("48 3e 89 c3", "mov ebx, eax"),  # a do-nothing prefix still cancels an earlier REX
     # --- mov immediates ---
     ("b8 78 56 34 12", "mov eax, 0x12345678"),
     ("66 b8 34 12", "mov ax, 0x1234"),
@@ -285,6 +288,15 @@ def test_branch_target_wraps_at_64_bits() -> None:
 def test_no_branch_target_for_indirect_or_non_branches() -> None:
     assert decode(bytes.fromhex("ff d0")).branch_target is None
     assert decode(bytes.fromhex("c3")).branch_target is None
+
+
+@pytest.mark.parametrize("null_prefix", ["26", "2e", "36", "3e"], ids=["es", "cs", "ss", "ds"])
+@pytest.mark.parametrize("order", ["65 {}", "{} 65"])
+def test_null_segment_prefix_does_not_hide_gs(null_prefix: str, order: str) -> None:
+    # es/cs/ss/ds overrides are null prefixes in 64-bit mode, so this still reads the PEB
+    # pointer. Letting them cancel gs would hide that read behind one junk byte.
+    insn = decode(bytes.fromhex(order.format(null_prefix) + "48 8b 04 25 60 00 00 00"))
+    assert format_instruction(insn) == "mov rax, qword ptr gs:[0x60]"
 
 
 def test_immediate_signed_view() -> None:
